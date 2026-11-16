@@ -176,3 +176,8 @@ body:not(.in-menu) #player {display:none;}
 #quickPlayButton[hidden] {display:none!important;}
 #onlineMatchBar {position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:20;padding:8px 12px;border:1px solid #6296bc;background:#081a2deb;border-radius:6px;display:flex;align-items:center;gap:12px;font:700 11px sans-serif;color:#d3e9f6;}
 #onlineMatchBar button {background:#174785;color:white;border:1px solid #729cc5;border-radius:4px;padding:8px;cursor:pointer;}
+
+.party-controls { margin: 14px 0; padding: 14px; border: 1px solid #4c86b8; border-radius: 10px; background: rgba(17, 40, 66, .6); }
+#partyMembers { list-style: none; margin: 12px 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+#partyMembers[hidden] { display: none; }
+#partyMembers li { padding: 8px 12px; border-radius: 6px; background: #152d46; color: #d9edff; font-weight: bold; overflow-wrap: anywhere; }

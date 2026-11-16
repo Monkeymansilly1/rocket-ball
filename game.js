@@ -4292,7 +4292,26 @@ function updateReplayCam(dt,targetCamera=camera,camState=cam) {
   sun.position.set(ball.x+30,80,ball.z+25);sun.target.position.set(ball.x,0,ball.z);sun.target.updateMatrixWorld();
 }
 
+const carNameTags=[];
+function updateCarNameTags(){
+ while(carNameTags.length>cars.length){const tag=carNameTags.pop();scene.remove(tag);tag.material.map.dispose();tag.material.dispose();}
+ cars.forEach((car,i)=>{
+  let tag=carNameTags[i];
+  const name=String(car.displayName||'PLAYER').slice(0,32),key=car.team+':'+name;
+  if(!tag){tag=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));tag.scale.set(8,2,1);tag.renderOrder=100;scene.add(tag);carNameTags.push(tag);}
+  if(tag.userData.nameKey!==key){
+   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(8,15,28,.82)';ctx.fillRect(0,0,512,128);
+   ctx.fillStyle=car.team?'#ffb368':'#83cfff';ctx.fillRect(0,0,512,8);
+   ctx.font='bold 42px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(name,256,68,480);
+   if(tag.material.map)tag.material.map.dispose();tag.material.map=new THREE.CanvasTexture(canvas);tag.material.needsUpdate=true;tag.userData.nameKey=key;
+  }
+  tag.name='car-name-tag';tag.userData.playerName=name;tag.position.set(car.x,car.y+3.6,car.z);
+  tag.visible=['kick','play','goal','replay'].includes(state)&&!(car.demoTimer>0);
+ });
+}
 function render(dt,background=false) {
+  updateCarNameTags();
   featureFrame();
   document.body.classList.toggle('in-menu',state==='menu');
   document.body.classList.toggle('goal-celebration',state==='goal');
@@ -4430,6 +4449,8 @@ let onlineRemoteInput={},onlineInputAt=0,onlineInputSeq=-1,onlineSendTime=0,onli
 const onlineRoom=new RocketRooms.Room({
  onStatus(info){
   $('onlineStatus').textContent=info.message;
+  for(const id of ['partyCreate','partyJoin'])$(id).disabled=['connecting','connected'].includes(info.state);
+  if(info.state!=='connected'){$('partyMembers').hidden=true;$('partyStart').hidden=true;}
   if(typeof rankedRoomStatus==='function')rankedRoomStatus(info);
   $('onlineStatus').dataset.state=info.state;
   $('onlineRoomCode').textContent=info.code||'';
@@ -4445,8 +4466,15 @@ const onlineRoom=new RocketRooms.Room({
   $('onlineCode').disabled=['connecting','connected'].includes(info.state);
  },
  onStart:beginOnlineMatch,
+ onParty(session){
+  const list=$('partyMembers');list.replaceChildren();list.hidden=false;
+  const profiles=session.role==='host'?[session.local,session.remote]:[session.remote,session.local];
+  profiles.forEach((p,i)=>{const item=document.createElement('li');item.textContent=p.name+(i===0?' · LEADER':' · MEMBER');list.append(item);});
+  $('partyStart').hidden=session.role!=='host';
+  $('onlineStatus').textContent=session.role==='host'?'Party ready. Start when you are both ready.':'Party ready. Waiting for the leader to start.';
+ },
  onSuspend(){if(onlineMode){onlineMode.suspended=true;onlineRemoteInput={};clearHeldInput();$('networkBanner').textContent='Connection interrupted · waiting up to 30 seconds to reconnect…';$('networkBanner').hidden=false;}},
- onResume(){if(onlineMode){onlineMode.suspended=false;onlineBuffer.clear();onlineSnapshot=null;onlineInputSeq=-1;$('networkBanner').hidden=true;clearHeldInput();}},
+ onResume(){if(!onlineMode&&onlineRoom.party&&!onlineRoom.partyLaunched)onlineRoom.onParty({role:onlineRoom.role,local:onlineRoom.local,remote:onlineRoom.remote});if(onlineMode){onlineMode.suspended=false;onlineBuffer.clear();onlineSnapshot=null;onlineInputSeq=-1;$('networkBanner').hidden=true;clearHeldInput();}},
  onSpectators(count){if(onlineMode)$('onlineMatchLabel').textContent='ROOM '+onlineRoom.code+' · '+count+' WATCHING';},
  onData(packet,context={}){
   if(!onlineMode)return;
@@ -4465,8 +4493,11 @@ const onlineRoom=new RocketRooms.Room({
 });
 function localOnlineProfile(){return {name:$('name').value,car:playerCarModel,colour:playerPaint,explosion:goalExplosionStyle,anthem:anthemSelection,...carCosmeticChoice};}
 function unlockOnlineAudio(){try{sfx.init();}catch(_){/* Audio failure must not prevent a player joining. */}}
+$('partyCreate').addEventListener('click',()=>{unlockOnlineAudio();onlineRoom.createParty(localOnlineProfile());});
+$('partyJoin').addEventListener('click',()=>{unlockOnlineAudio();onlineRoom.joinParty($('onlineCode').value,localOnlineProfile());});
+$('partyStart').addEventListener('click',()=>{if(onlineRoom.role==='host')onlineRoom.launchParty();});
 $('onlineCreate').addEventListener('click',()=>{unlockOnlineAudio();onlineRoom.create(localOnlineProfile());});
-$('onlineJoin').addEventListener('click',()=>{unlockOnlineAudio();if(new URLSearchParams(location.search).get('watch')==='1')onlineRoom.spectate($('onlineCode').value,localOnlineProfile());else onlineRoom.join($('onlineCode').value,localOnlineProfile());});
+$('onlineJoin').addEventListener('click',()=>{unlockOnlineAudio();if(new URLSearchParams(location.search).get('watch')==='1')onlineRoom.spectate($('onlineCode').value,localOnlineProfile());else if(new URLSearchParams(location.search).get('party')==='1')onlineRoom.joinParty($('onlineCode').value,localOnlineProfile());else onlineRoom.join($('onlineCode').value,localOnlineProfile());});
 $('onlineSpectate').addEventListener('click',()=>{unlockOnlineAudio();onlineRoom.spectate($('onlineCode').value,localOnlineProfile());});
 $('onlineCode').addEventListener('input',()=>{
  if(['connecting','connected'].includes(onlineRoom.state))return;
@@ -4479,13 +4510,14 @@ $('onlineCode').addEventListener('input',()=>{
 $('onlineCode').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();$('onlineJoin').click();}});
 for(const id of ['onlineLeave','onlineMatchLeave'])$(id).addEventListener('click',()=>leaveOnline('Room closed. Create or join another room.'));
 $('onlineCopy').addEventListener('click',async()=>{
- const invite=new URL(location.href);invite.searchParams.set('room',onlineRoom.code);invite.searchParams.delete('car');
+ const invite=new URL(location.href);invite.searchParams.set('room',onlineRoom.code);invite.searchParams.delete('car');if(onlineRoom.party)invite.searchParams.set('party','1');else invite.searchParams.delete('party');
  try{await navigator.clipboard.writeText(invite.href);$('onlineStatus').textContent='Invite copied. Send it to your friend.';}
  catch(_){$('onlineStatus').textContent='Copy this code and send it to your friend: '+onlineRoom.code;}
 });
 const invitedCode=RocketRooms.normalize(new URLSearchParams(location.search).get('room'));
-if(RocketRooms.validCode(invitedCode)){$('onlineCode').value=invitedCode;$('onlineStatus').textContent='Your friend invited you. Press JOIN ROOM to connect.';selectLobbyPanel('play');}
+if(RocketRooms.validCode(invitedCode)){$('onlineCode').value=invitedCode;$('onlineStatus').textContent=new URLSearchParams(location.search).get('party')==='1'?'Party invite ready. Press JOIN PARTY to connect.':'Your friend invited you. Press JOIN ROOM to connect.';selectLobbyPanel('play');}
 function beginOnlineMatch(session){
+ $('partyStart').hidden=true;
  // Goal counters belong to the host's room, so a previous local replay ID
  // must not suppress the first anthem in a newly joined match.
  goalAnthems.stop();goalAnthems.lastReplayId=null;
@@ -4513,6 +4545,7 @@ function leaveOnline(message){
  if(typeof rankedMatch!=='undefined'&&!onlineStarting)rankedLeave();
  if(typeof matchFeatures!=='undefined'){matchFeatures.pause=false;$('pauseMenu').hidden=true;document.body.classList.remove('pause-open');}$('networkBanner').hidden=true;
  onlineMode=null;onlineSnapshot=null;onlineRemoteInput={};onlineRoom.close();
+ $('partyMembers').hidden=true;$('partyStart').hidden=true;$('partyCreate').disabled=$('partyJoin').disabled=false;
  $('onlineMatchBar').hidden=true;$('onlineInvite').hidden=true;$('onlineCreate').disabled=$('onlineJoin').disabled=false;$('quickPlayButton').hidden=false;
  $('onlineCode').disabled=false;$('onlineJoin').textContent='JOIN ROOM';$('onlineStatus').dataset.state='idle';
  if(onlineSaved){({mode,diff,playerName,player2Name,localTwoPlayer,goalExplosionStyle,replayCameraMode}=onlineSaved);onlineSaved=null;}
@@ -4678,7 +4711,7 @@ function featureFrame(){
  if(savedViewer){$('replayTimeline').value=replayElapsed;$('replayTime').textContent=`${replayElapsed.toFixed(1)} / ${RocketReplay.duration(replayFrames).toFixed(1)}s`;$('replayPlayPause').textContent=savedViewer.playing?'PAUSE':'PLAY';}
 }
 async function copyRoomInvite(watch=false){
- const invite=new URL(location.href);invite.searchParams.set('room',onlineRoom.code);invite.searchParams.delete('car');if(watch)invite.searchParams.set('watch','1');else invite.searchParams.delete('watch');
+ const invite=new URL(location.href);invite.searchParams.set('room',onlineRoom.code);invite.searchParams.delete('car');if(onlineRoom.party)invite.searchParams.set('party','1');else invite.searchParams.delete('party');if(watch)invite.searchParams.set('watch','1');else invite.searchParams.delete('watch');
  try{await navigator.clipboard.writeText(invite.href);featureNotice((watch?'Spectator':'Room')+' invite copied.');}catch(_){featureNotice('Room code: '+onlineRoom.code+(watch?' · Spectate using this code.':''));}
 }
 async function openReplayLibrary(){

@@ -49,6 +49,26 @@ const flush=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
   }finally{failure.close();}
   const broken=new Room({Peer,onStart(){throw Error('Startup failed');}});const conn=new Connection();broken.role='guest';broken.attach(conn,broken.generation);
   try{assert.doesNotThrow(()=>conn.emit('data',{type:'welcome',version:1,profile:{}}));assert.equal(broken.state,'error','A match startup exception must produce an error, not a silent connected state');}finally{broken.close();}
+  const partyEvents=[],partyStarts=[];
+  const leader=new Room({Peer,onParty:s=>partyEvents.push(s),onStart:s=>partyStarts.push(s)});
+  const member=new Room({Peer,onParty:s=>partyEvents.push(s),onStart:s=>partyStarts.push(s)});
+  try{
+   leader.createParty({name:'LEADER'});await flush();
+   assert.equal(leader.launchParty(),false,'A party needs a connected member before launch');
+   member.joinParty(leader.code,{name:'MEMBER'});await flush();
+   assert.equal(partyEvents.length,2);assert.equal(partyStarts.length,0,'Joining must stay in the party lobby');
+   assert.equal(partyEvents[0].remote.name,'LEADER');
+   assert.equal(member.launchParty(),false,'Members cannot launch locally');
+   member.send({type:'party-start'});await flush();assert.equal(partyStarts.length,0,'Members cannot make the leader start');
+   const watcher=new Room({Peer});
+   try{watcher.spectate(leader.code,{});await flush();assert.equal(watcher.state,'error','Party lobby is not a running spectator match');}finally{watcher.close();}
+   leader.conn.close();await flush();member.connect(member.generation);await flush();
+   assert.equal(leader.state,'connected');assert.equal(member.state,'connected');assert.equal(partyStarts.length,0,'Lobby reconnect must not launch a match');
+   leader.launchParty();await flush();assert.equal(partyStarts.length,2,'Leader starts both party members');
+   leader.launchParty();await flush();assert.equal(partyStarts.length,2,'Duplicate starts must be ignored');
+   assert.equal(partyStarts[0].local.name,'LEADER');assert.equal(partyStarts[1].local.name,'MEMBER');
+  }finally{leader.close();member.close();}
+  console.log('PASS: party lobby, names, leader launch and duplicate-start protection');
   console.log('PASS: room codes, profiles, input validation, two-player handshake, full rooms, missing rooms, disconnect and stale callbacks');
  }finally{host.close();guest.close();third.close();spectator.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

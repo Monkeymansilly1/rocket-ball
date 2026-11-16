@@ -57,6 +57,12 @@ Goal FX includes four user-uploaded tracks: **Custom Jump-up** (DNB, about 16 se
 
 The selected clip starts once when a match replay begins or a Free Play goal is scored, ducks engine/effect volume, and resumes from its position after a pause. Ending or skipping a replay starts a gradual fade through the remaining clip: the whole song plays instead of being cut off. Pause/resume retains the fading level. A new goal can replace the previous song; returning to the garage or pressing Stop cancels playback and pending downloads. Song-choice labels are white. **Enable Sound**, available in Settings, the anthem panel, and the match toolbar when sound is blocked or muted, resumes browser audio and restores zeroed game/song volumes. Status text explains mute, volume, and browser audio blocks. Interrupted audio resumes on the next click or key press. There is no Spotify integration. See [audio credits](assets/anthems/CREDITS.md). The original synthesized demos can be rendered with `tools/compose-goal-anthems.py` (numpy, scipy and ffmpeg); this writes separate demo files and preserves the uploaded songs.
 
+## Parties and car name tags
+
+On Play, choose **Create Party**, share the room code or **Copy Invite** link, and have your friend enter the code and choose **Join Party**. Both names appear in the party roster. The leader chooses **Start Party Match** to launch a private 1v1; joining alone does not start gameplay. Parties currently hold two players and use the existing peer-to-peer connection. Use Cancel Room to leave the lobby or Leave Match during play. Existing private-room buttons still start a match immediately.
+
+Team-colored name tags follow cars during matches and replays, including online players and bots. Names come from Garage and are rendered as text rather than HTML.
+
 ## Private online 1v1
 
 On **Play**, choose **Create Room**, then send the six-character code or **Copy Invite** link to a friend. Your friend opens the game and enters the code under **Join Room** (invite links fill it in). The match starts when both players connect: creator is Blue, friend is Orange, each uses their own keyboard/controller and selected car, with no bots or split screen. Either player can skip a goal replay. **Leave Match** in the pause menu closes the connection. Choose **Rematch** on both screens to play again in the same room. The creator can choose a single game, best of three or best of five before creating the room.
@@ -71,7 +77,7 @@ The creator's browser runs the shared physics, five-minute clock, score, boost p
 
 GitHub Pages serves the game unchanged. PeerJS 1.5.5 (bundled under MIT in `vendor/`, with its license) uses the public PeerJS signaling service and its default STUN/TURN servers, including TCP TURN fallbacks. No account or dedicated game server is required. Those public services must be reachable; restrictive networks or service outages can prevent joining, which the room status reports. Local/offline modes do not contact these services.
 
-Room protocol checks: `node tests/online-rooms.test.js`. For a real two-browser WebRTC match test, run `npm ci --prefix tests/online` then `node tests/online-browser-smoke.js`. It runs a local signaling server. Environments that restrict direct UDP can supply a **local** TCP relay using `ROCKET_TEST_TURN_URL`, `ROCKET_TEST_TURN_USER`, and `ROCKET_TEST_TURN_PASSWORD`; browser network policies remain in force.
+Room and party protocol checks: `node tests/online-rooms.test.js`. Party UI/name-tag checks with in-memory peer transport: `node tests/party-browser-smoke.js`. For a real two-browser WebRTC match test, run `npm ci --prefix tests/online` then `node tests/online-browser-smoke.js`. It runs a local signaling server. Environments that restrict direct UDP can supply a **local** TCP relay using `ROCKET_TEST_TURN_URL`, `ROCKET_TEST_TURN_USER`, and `ROCKET_TEST_TURN_PASSWORD`; browser network policies remain in force.
 
 ## Match controls, spectators and saved replays
 

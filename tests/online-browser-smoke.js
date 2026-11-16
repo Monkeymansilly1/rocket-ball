@@ -30,7 +30,7 @@ const signal=ExpressPeerServer(server,{path:'/'});
 // WebRTC should be needed; both peers generate their IDs locally.
 app.get('/signal/peerjs/id',(req,res)=>{idRequests++;res.status(503).send('ID service unavailable');});
 app.use('/signal',signal);
-app.get('/game.js',(req,res)=>res.type('js').send(fs.readFileSync('game.js','utf8').replace('window.rocketArena = {','window.__onlineCelebration=()=>({style:activeGoalExplosionStyle,track:replayAnthemTrack,ownStyle:goalExplosionStyle,ownTrack:anthemSelection});window.__onlineAudioFailure=()=>{sfx.init=()=>{throw Error("Unavailable audio");};};window.__onlineEnd=()=>{clock=.001;score=[1,2];playerStats[1].goals=2;};window.__onlineStep=update;window.__onlineRoom=onlineRoom;window.rocketArena = {')));
+app.get('/game.js',(req,res)=>res.type('js').send(fs.readFileSync('game.js','utf8').replace('window.rocketArena = {','window.__onlineCelebration=()=>({style:activeGoalExplosionStyle,track:replayAnthemTrack,ownStyle:goalExplosionStyle,ownTrack:anthemSelection});window.__onlineAudioFailure=()=>{sfx.init=()=>{throw Error("Unavailable audio");};};window.__onlineEnd=()=>{clock=.001;score=[1,2];playerStats[1].goals=2;};window.__onlineStep=update;window.__onlineRoom=onlineRoom;window.__partyTags=()=>carNameTags;window.rocketArena = {')));
 app.get('/lib/three.min.js',(req,res)=>res.type('js').send(fs.readFileSync('lib/three.min.js','utf8')+';THREE.WebGLRenderer=class extends THREE.WebGLRenderer{constructor(...args){super(...args);this.render=function(){}}};'));app.use(express.static(process.cwd()));
 function chromeExecutable() {
   for(const name of [process.env.CHROME_BIN,'google-chrome','google-chrome-stable','chromium','chromium-browser']) {
@@ -211,6 +211,27 @@ async function main() {
     await eventually(()=>evalJS('window.rocketArena.onlineStatus.state==="waiting"'),10000);
     await evalJS("document.getElementById('onlineLeave').click()");
     assert.equal(await evalJS('window.rocketArena.onlineStatus.state'),'idle');
+    await evalJS("document.getElementById('partyCreate').click()");
+    await eventually(()=>evalJS('window.rocketArena.onlineStatus.state==="waiting"'),15000);
+    const partyCode=await evalJS('window.rocketArena.onlineStatus.code');
+    await guestEval(`document.getElementById('onlineCode').value='${partyCode}';document.getElementById('partyJoin').click()`);
+    await eventually(()=>guestEval('!document.getElementById("partyMembers").hidden'),20000);
+    await eventually(()=>evalJS('!document.getElementById("partyStart").hidden'),20000);
+    for(const evaluate of [evalJS,guestEval]){
+      assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("#partyMembers li"),n=>n.textContent)'),['HOST · LEADER','FRIEND · MEMBER']);
+      assert.equal(await evaluate('window.rocketArena.state'),'menu','Joining a party must wait in the lobby');
+    }
+    assert.equal(await guestEval('document.getElementById("partyStart").hidden'),true);
+    await evalJS('document.getElementById("partyStart").click()');
+    for(const evaluate of [evalJS,guestEval]){
+      await eventually(()=>evaluate('window.rocketArena.state==="play"'),20000);
+      assert.deepEqual(await evaluate('window.__partyTags().filter(t=>t.visible).map(t=>t.userData.playerName)'),['HOST','FRIEND']);
+      assert.equal(await evaluate('window.__partyTags().every((t,i)=>Math.abs(t.position.y-window.rocketArena.cars[i].y-3.6)<.2)'),true,'Tags follow above the cars');
+    }
+    await guestEval('document.getElementById("onlineMatchLeave").click()');
+    await eventually(()=>evalJS('window.rocketArena.state==="menu"'));
+    assert.equal(await evalJS('document.getElementById("partyMembers").hidden'),true);
+    console.log('PASS: real party create/join, member names, leader start, car name tags and leaving');
     assert.deepEqual(errors,[]);
     assert.equal(idRequests,0,'No player may rely on the blocked HTTP ID service');
     guestSocket.close();
